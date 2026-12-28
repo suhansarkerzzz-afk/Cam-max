@@ -3,6 +3,7 @@ package com.cammax.camera
 import android.Manifest
 import android.content.ContentValues
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.hardware.camera2.CaptureRequest
 import android.os.Bundle
 import android.os.Handler
@@ -151,7 +152,7 @@ private fun CamMaxCamera() {
         builder.build()
     }
 
-    LaunchedEffect(hasCameraPermission, lensFacing, previewView, rawRebindKey, selectedPhotoMode) {
+    LaunchedEffect(hasCameraPermission, lensFacing, previewView, rawRebindKey, selectedPhotoMode, imageCapture) {
         if (!hasCameraPermission) return@LaunchedEffect
         cameraError = null
         val future = ProcessCameraProvider.getInstance(context)
@@ -249,6 +250,17 @@ private fun CamMaxCamera() {
         imageCapture.takePicture(output, ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(results: ImageCapture.OutputFileResults) {
+                    if (selectedPhotoMode == "48MP" && results.savedUri != null) {
+                        try {
+                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                            context.contentResolver.openInputStream(results.savedUri!!)?.use {
+                                BitmapFactory.decodeStream(it, null, bounds)
+                            }
+                            photoModeStatus = "Saved JPEG: ${bounds.outWidth}×${bounds.outHeight}"
+                        } catch (_: Exception) {
+                            photoModeStatus = "48MP capture saved; image dimensions could not be read"
+                        }
+                    }
                     onComplete()
                     Toast.makeText(context, "Photo saved", Toast.LENGTH_SHORT).show()
                 }
@@ -373,7 +385,11 @@ private fun CamMaxCamera() {
                                 val enabled = mode in availableModes
                                 CameraPill(mode, selectedPhotoMode == mode, onClick = {
                                     if (enabled) {
-                                        selectedPhotoMode = mode
+                                        when (mode) {
+                                            "TIMER" -> { timerSeconds = 3; selectedPhotoMode = "PHOTO" }
+                                            "BURST" -> { burstCount = 3; selectedPhotoMode = "PHOTO" }
+                                            else -> selectedPhotoMode = mode
+                                        }
                                         showModes = false
                                     } else {
                                         photoModeStatus = when (mode) {
