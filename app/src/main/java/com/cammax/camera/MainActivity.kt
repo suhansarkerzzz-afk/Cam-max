@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.systemBars
@@ -75,7 +76,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             val dark = isSystemInDarkTheme()
-            MaterialTheme(colorScheme = darkColorScheme()) { CamMaxCamera() }
+            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFFFD21F), secondary = Color(0xFFFFD21F))) { CamMaxCamera() }
         }
     }
 }
@@ -344,6 +345,28 @@ private fun shutterLabel(index: Int): String {
     return values[index.coerceIn(values.indices)] + " s"
 }
 
+
+@Composable
+private fun CameraTopAction(symbol: String, label: String, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 3.dp, vertical = 5.dp)) {
+        Text(symbol, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = Color(0xFFBDBDBD), fontSize = 8.sp, letterSpacing = 0.8.sp)
+    }
+}
+
+@Composable
+private fun QuickCameraValue(label: String, value: String, selected: Boolean = false, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier.clickable(onClick = onClick).padding(horizontal = 3.dp, vertical = 5.dp)) {
+        Text(label, color = if (selected) Color(0xFFFFD21F) else Color.White,
+            fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(value, color = if (selected) Color(0xFFFFD21F) else Color.White,
+            fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
 @Composable
 private fun ProSlider(label: String, valueText: String, value: Float, range: ClosedFloatingPointRange<Float>, onChange: (Float) -> Unit) {
     Column {
@@ -363,7 +386,7 @@ private fun CameraPill(text: String, selected: Boolean = false, onClick: () -> U
         fontSize = 10.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = 0.3.sp,
-        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (selected) Color(0xFFE8F0FF) else Color(0xFF252B35))
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(if (selected) Color(0xFFFFD21F) else Color(0xFF252B35))
             .clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 8.dp)
     )
 }
