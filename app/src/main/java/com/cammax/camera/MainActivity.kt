@@ -232,6 +232,20 @@ private fun CamMaxCamera() {
                     }
                     Text("EXPOSURE COMPENSATION", color = Color(0xFFB7C0CC), fontSize = 10.sp)
                     ProSlider("EV", String.format(Locale.US, "%.1f", exposureCompensation), exposureCompensation, -2f..2f) { exposureCompensation = it }
+                    CameraPill("APPLY EV (AUTO)", onClick = {
+                        camera?.let { active ->
+                            try {
+                                Camera2CameraControl.from(active.cameraControl).clearCaptureRequestOptions()
+                                val state = active.cameraInfo.exposureState
+                                val step = state.exposureCompensationStep.toFloat().coerceAtLeast(0.01f)
+                                val index = (exposureCompensation / step).toInt().coerceIn(state.exposureCompensationRange.lower, state.exposureCompensationRange.upper)
+                                active.cameraControl.setExposureCompensationIndex(index)
+                                proStatus = "Exposure compensation applied in AUTO mode"
+                            } catch (error: Exception) {
+                                proStatus = "EV unavailable: ${error.localizedMessage ?: "unsupported"}"
+                            }
+                        }
+                    })
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         CameraPill(if (aeLocked) "AE LOCK ON" else "AE LOCK", aeLocked) { aeLocked = !aeLocked }
                         CameraPill(if (afLocked) "AF LOCK ON" else "AF LOCK", afLocked) {
@@ -248,7 +262,7 @@ private fun CamMaxCamera() {
                             }
                         }
                         CameraPill("AUTO RESET") {
-                            Camera2CameraControl.from(camera!!.cameraControl).clearCaptureRequestOptions()
+                            camera?.let { active -> Camera2CameraControl.from(active.cameraControl).clearCaptureRequestOptions() }
                             camera?.cameraControl?.setExposureCompensationIndex(0)
                             aeLocked = false
                             afLocked = false
