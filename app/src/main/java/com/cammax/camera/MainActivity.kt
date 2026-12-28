@@ -21,6 +21,8 @@ import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.extensions.ExtensionMode
 import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -131,8 +133,22 @@ private fun CamMaxCamera() {
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
     }
-    val imageCapture = remember {
-        ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
+    val imageCapture = remember(photoCapabilities?.maxJpegSize, selectedPhotoMode) {
+        val builder = ImageCapture.Builder()
+            .setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY)
+        val maxJpeg = photoCapabilities?.maxJpegSize
+        if (selectedPhotoMode == "48MP" && photoCapabilities?.supports48MpJpeg == true && maxJpeg != null) {
+            val selector = ResolutionSelector.Builder()
+                .setResolutionStrategy(
+                    ResolutionStrategy(
+                        maxJpeg,
+                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                    )
+                )
+                .build()
+            builder.setResolutionSelector(selector)
+        }
+        builder.build()
     }
 
     LaunchedEffect(hasCameraPermission, lensFacing, previewView, rawRebindKey, selectedPhotoMode) {
