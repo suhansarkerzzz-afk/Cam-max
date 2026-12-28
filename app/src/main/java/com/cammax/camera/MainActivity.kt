@@ -21,6 +21,8 @@ import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.Preview
+import androidx.camera.extensions.ExtensionMode
+import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.background
@@ -115,6 +117,12 @@ private fun CamMaxCamera() {
     var burstCount by remember { mutableStateOf(1) }
     var captureCountdown by remember { mutableStateOf(0) }
     var captureBusy by remember { mutableStateOf(false) }
+    var selectedPhotoMode by remember { mutableStateOf("PHOTO") }
+    var showModes by remember { mutableStateOf(false) }
+    var availableModes by remember { mutableStateOf(setOf("PHOTO", "TIMER", "BURST")) }
+    var photoModeStatus by remember { mutableStateOf("Standard photo mode") }
+    var extensionsManager by remember { mutableStateOf<ExtensionsManager?>(null) }
+    var photoCapabilities by remember { mutableStateOf<PhotoModeCapabilities?>(null) }
 
     val shutterTimes = listOf(1L to 30L, 1L to 60L, 1L to 125L, 1L to 250L, 1L to 500L, 1L to 1000L)
     val previewView = remember(context) {
@@ -127,7 +135,7 @@ private fun CamMaxCamera() {
         ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
     }
 
-    LaunchedEffect(hasCameraPermission, lensFacing, previewView, rawRebindKey) {
+    LaunchedEffect(hasCameraPermission, lensFacing, previewView, rawRebindKey, selectedPhotoMode) {
         if (!hasCameraPermission) return@LaunchedEffect
         cameraError = null
         val future = ProcessCameraProvider.getInstance(context)
@@ -135,16 +143,73 @@ private fun CamMaxCamera() {
             try {
                 val provider = future.get()
                 cameraProvider = provider
-                val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
-                val selector = CameraSelector.Builder().requireLensFacing(lensFacing).build()
-                provider.unbindAll()
-                camera = provider.bindToLifecycle(lifecycleOwner, selector, preview, imageCapture)
-                imageCapture.flashMode = if (flashEnabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
-                zoomRatio = 1f
-                camera?.cameraControl?.setZoomRatio(zoomRatio)
-                proStatus = "Camera connected • AUTO"
-                rawSupported = RawDngCapture.isRawSupported(context, lensFacing)
-                rawMessage = if (rawSupported) "RAW/DNG available on this lens" else "RAW/DNG not supported on this lens"
+                val baseSelector = CameraSelector.Builder().requireLensFacing(lensFacing).build()
+                val extensionFuture = ExtensionsManager.getInstanceAsync(context, provider)
+                extensionFuture.addListener({
+                    try {
+                        val manager = extensionFuture.get()
+                        extensionsManager = manager
+                        val hdrAvailable = manager.isExtensionAvailable(baseSelector, ExtensionMode.HDR)
+                        val nightAvailable = manager.isExtensionAvailable(baseSelector, ExtensionMode.NIGHT)
+                        val portraitAvailable = manager.isExtensionAvailable(baseSelector, ExtensionMode.BOKEH)
+                        val caps = PhotoModeCapabilities.inspect(context, lensFacing)
+                        photoCapabilities = caps
+                        availableModes = buildSet {
+                            add("PHOTO"); add("TIMER"); add("BURST")
+                            if (hdrAvailable) add("HDR")
+                            if (nightAvailable) add("NIGHT")
+                            if (portraitAvailable) add("PORTRAIT")
+                            if (caps.closeFocusAvailable) add("MACRO")
+                            if (caps.supports48MpJpeg) add("48MP")
+                        }
+                        val extensionMode = when (selectedPhotoMode) {
+                            "HDR" -> ExtensionMode.HDR
+                            "NIGHT" -> ExtensionMode.NIGHT
+                            "PORTRAIT" -> ExtensionMode.BOKEH
+                            else -> ExtensionMode.NONE
+                        }
+                        val chosenSelector = if (extensionMode != ExtensionMode.NONE &&
+                            manager.isExtensionAvailable(baseSelector, extensionMode)) {
+                            manager.getExtensionEnabledCameraSelector(baseSelector, extensionMode)
+                        } else {
+                            if (selectedPhotoMode in setOf("HDR", "NIGHT", "PORTRAIT")) {
+                                photoModeStatus = "$selectedPhotoMode is not supported by this camera"
+                                selectedPhotoMode = "PHOTO"
+                            }
+                            baseSelector
+                        }
+                        provider.unbindAll()
+                        val preview = Preview.Builder().build().also { it.setSurfaceProvider(previewView.surfaceProvider) }
+                        camera = provider.bindToLifecycle(lifecycleOwner, chosenSelector, preview, imageCapture)
+                        imageCapture.flashMode = if (flashEnabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
+                        zoomRatio = 1f
+                        camera?.cameraControl?.setZoomRatio(zoomRatio)
+                        if (selectedPhotoMode == "MACRO" && caps.closeFocusAvailable) {
+                            val point = previewView.meteringPointFactory.createPoint(
+                                previewView.width.coerceAtLeast(1) / 2f,
+                                previewView.height.coerceAtLeast(1) / 2f
+                            )
+                            val action = FocusMeteringAction.Builder(point)
+                                .setAutoCancelDuration(5, TimeUnit.SECONDS).build()
+                            camera?.cameraControl?.startFocusAndMetering(action)
+                            photoModeStatus = "Macro close-focus AF enabled • lens support dependent"
+                        } else if (selectedPhotoMode == "48MP") {
+                            photoModeStatus = "48MP-class output detected: ${caps.maxJpegSize?.width}×${caps.maxJpegSize?.height}; capture size verification pending"
+                        } else {
+                            photoModeStatus = when (selectedPhotoMode) {
+                                "HDR" -> "CameraX HDR extension active"
+                                "NIGHT" -> "CameraX Night extension active"
+                                "PORTRAIT" -> "CameraX Bokeh extension active"
+                                else -> "Standard photo mode"
+                            }
+                        }
+                        proStatus = "Camera connected • $selectedPhotoMode"
+                        rawSupported = RawDngCapture.isRawSupported(context, lensFacing)
+                        rawMessage = if (rawSupported) "RAW/DNG available on this lens" else "RAW/DNG not supported on this lens"
+                    } catch (error: Exception) {
+                        cameraError = error.localizedMessage ?: "Camera extension could not be started."
+                    }
+                }, ContextCompat.getMainExecutor(context))
             } catch (error: Exception) {
                 cameraError = error.localizedMessage ?: "Camera could not be started."
             }
@@ -255,7 +320,7 @@ private fun CamMaxCamera() {
                 }
                 CameraTopAction("48", "MP") { proStatus = "Photo resolution depends on camera support" }
                 CameraTopAction("●", "PRO") { showPro = !showPro }
-                CameraTopAction("☰", "MENU") { showPro = !showPro }
+                CameraTopAction("☰", "MENU") { showModes = !showModes; showPro = false }
             }
 
             // Edge-to-edge live preview, like the reference camera UI
@@ -277,6 +342,41 @@ private fun CamMaxCamera() {
                 }
                 Text("ⓘ", color = Color.White, fontSize = 20.sp,
                     modifier = Modifier.align(Alignment.TopStart).padding(16.dp))
+            }
+
+            if (showModes) {
+                Column(
+                    Modifier.fillMaxWidth().background(Color(0xFF111111)).padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("PHOTO MODES", color = Color(0xFFFFD21F), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    val modes = listOf("PHOTO", "HDR", "NIGHT", "PORTRAIT", "MACRO", "48MP", "PANORAMA", "TIMER", "BURST")
+                    modes.chunked(3).forEach { group ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            group.forEach { mode ->
+                                val enabled = mode in availableModes
+                                CameraPill(mode, selectedPhotoMode == mode, onClick = {
+                                    if (enabled) {
+                                        selectedPhotoMode = mode
+                                        showModes = false
+                                    } else {
+                                        photoModeStatus = when (mode) {
+                                            "PANORAMA" -> "Panorama stitching is not implemented yet"
+                                            "48MP" -> "This camera does not expose a 48MP-class JPEG stream"
+                                            "MACRO" -> "Close-focus capability is not reported by this lens"
+                                            else -> "$mode is not supported by this camera"
+                                        }
+                                    }
+                                })
+                            }
+                        }
+                    }
+                    Text(photoModeStatus, color = Color.LightGray, fontSize = 10.sp)
+                    photoCapabilities?.let { caps ->
+                        Text("Max JPEG: ${caps.maxJpegSize?.width ?: 0}×${caps.maxJpegSize?.height ?: 0}",
+                            color = Color.Gray, fontSize = 10.sp)
+                    }
+                }
             }
 
             // Quick manual readouts
@@ -323,6 +423,8 @@ private fun CamMaxCamera() {
                     modifier = Modifier.fillMaxWidth().background(Color.Black).padding(8.dp)
                 )
             }
+
+            Text(photoModeStatus, color = Color.LightGray, fontSize = 9.sp, modifier = Modifier.fillMaxWidth().background(Color.Black).padding(horizontal = 12.dp, vertical = 3.dp))
 
             // Yellow exposure / zoom-style control scale
             Row(
