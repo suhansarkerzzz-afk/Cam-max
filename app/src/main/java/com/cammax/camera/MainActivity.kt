@@ -99,6 +99,9 @@ private fun CamMaxCamera() {
     var afLocked by remember { mutableStateOf(false) }
     var exposureCompensation by remember { mutableStateOf(0f) }
     var proStatus by remember { mutableStateOf("AUTO controls active") }
+    var rawRebindKey by remember { mutableStateOf(0) }
+    var rawMessage by remember { mutableStateOf("Checking RAW support…") }
+    var rawSupported by remember { mutableStateOf(false) }
 
     val shutterTimes = listOf(1L to 30L, 1L to 60L, 1L to 125L, 1L to 250L, 1L to 500L, 1L to 1000L)
     val previewView = remember(context) {
@@ -111,7 +114,7 @@ private fun CamMaxCamera() {
         ImageCapture.Builder().setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
     }
 
-    LaunchedEffect(hasCameraPermission, lensFacing, previewView) {
+    LaunchedEffect(hasCameraPermission, lensFacing, previewView, rawRebindKey) {
         if (!hasCameraPermission) return@LaunchedEffect
         cameraError = null
         val future = ProcessCameraProvider.getInstance(context)
@@ -127,6 +130,8 @@ private fun CamMaxCamera() {
                 zoomRatio = 1f
                 camera?.cameraControl?.setZoomRatio(zoomRatio)
                 proStatus = "Camera connected • AUTO"
+                rawSupported = RawDngCapture.isRawSupported(context, lensFacing)
+                rawMessage = if (rawSupported) "RAW/DNG available on this lens" else "RAW/DNG not supported on this lens"
             } catch (error: Exception) {
                 cameraError = error.localizedMessage ?: "Camera could not be started."
             }
@@ -272,7 +277,27 @@ private fun CamMaxCamera() {
                         }
                     }
                     Text(proStatus, color = Color(0xFFB7C0CC), fontSize = 10.sp)
-                    Text("RAW/DNG capture requires a separate RAW stream; not enabled in this build.", color = Color(0xFFFFC46B), fontSize = 10.sp)
+                    CameraPill(if (rawSupported) "CAPTURE RAW DNG" else "RAW NOT SUPPORTED", rawSupported, onClick = {
+                        if (!rawSupported || cameraProvider == null) {
+                            rawMessage = "RAW capture is unavailable for this camera"
+                        } else {
+                            rawMessage = "Capturing RAW…"
+                            cameraProvider?.unbindAll()
+                            RawDngCapture.capture(
+                                context = context,
+                                lensFacing = lensFacing,
+                                onSuccess = { fileName ->
+                                    rawMessage = "Saved $fileName"
+                                    rawRebindKey += 1
+                                },
+                                onError = { message ->
+                                    rawMessage = message
+                                    rawRebindKey += 1
+                                }
+                            )
+                        }
+                    })
+                    Text(rawMessage, color = if (rawSupported) Color(0xFFB7C0CC) else Color(0xFFFFC46B), fontSize = 10.sp)
                 }
             }
 
