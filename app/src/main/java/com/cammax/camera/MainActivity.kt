@@ -172,35 +172,40 @@ private fun CamMaxCamera() {
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = Color(0xFF080A0D)) {
+    Surface(Modifier.fillMaxSize(), color = Color.Black) {
         Column(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars).padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)
+                .background(Color.Black),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Column {
-                    Text("CAM MAX", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                    Text(if (showPro) "PRO CAMERA" else "PHOTO", color = Color(0xFFB7C0CC), fontSize = 10.sp, letterSpacing = 3.sp)
+            // Camera-style top control strip
+            Row(
+                Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 18.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                CameraTopAction(if (flashEnabled) "⚡" else "ϟ", "FLASH") {
+                    flashEnabled = !flashEnabled
+                    imageCapture.flashMode = if (flashEnabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    CameraPill(if (flashEnabled) "FLASH ON" else "FLASH OFF", flashEnabled) {
-                        flashEnabled = !flashEnabled
-                        imageCapture.flashMode = if (flashEnabled) ImageCapture.FLASH_MODE_ON else ImageCapture.FLASH_MODE_OFF
-                    }
-                    CameraPill("FLIP") {
-                        lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK) CameraSelector.LENS_FACING_FRONT else CameraSelector.LENS_FACING_BACK
-                    }
+                CameraTopAction(if (lensFacing == CameraSelector.LENS_FACING_BACK) "◎" else "◉", "FLIP") {
+                    lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK) CameraSelector.LENS_FACING_FRONT else CameraSelector.LENS_FACING_BACK
                 }
+                CameraTopAction("48", "MP") { proStatus = "Photo resolution depends on camera support" }
+                CameraTopAction("●", "PRO") { showPro = !showPro }
+                CameraTopAction("☰", "MENU") { showPro = !showPro }
             }
 
+            // Edge-to-edge live preview, like the reference camera UI
             Box(
-                Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color(0xFF171B22)),
+                Modifier.weight(1f).fillMaxWidth().background(Color(0xFF111111)),
                 contentAlignment = Alignment.Center
             ) {
                 if (hasCameraPermission) {
                     AndroidView(factory = { previewView }, modifier = Modifier.fillMaxSize())
                     cameraError?.let {
-                        Text(it, color = Color.White, modifier = Modifier.align(Alignment.BottomCenter).padding(14.dp).background(Color(0xAA000000), RoundedCornerShape(12.dp)).padding(12.dp))
+                        Text(it, color = Color.White, modifier = Modifier.align(Alignment.BottomCenter)
+                            .padding(12.dp).background(Color(0xAA000000), RoundedCornerShape(8.dp)).padding(10.dp))
                     }
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -208,110 +213,101 @@ private fun CamMaxCamera() {
                         CameraPill("ALLOW CAMERA", true) { permissionLauncher.launch(Manifest.permission.CAMERA) }
                     }
                 }
+                Text("ⓘ", color = Color.White, fontSize = 20.sp,
+                    modifier = Modifier.align(Alignment.TopStart).padding(16.dp))
             }
 
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                CameraPill("1×", zoomRatio < 1.5f) { zoomRatio = 1f; camera?.cameraControl?.setZoomRatio(zoomRatio) }
-                Spacer(Modifier.size(8.dp))
-                CameraPill("2×", zoomRatio >= 1.5f) {
-                    val maxZoom = camera?.cameraInfo?.zoomState?.value?.maxZoomRatio ?: 4f
-                    zoomRatio = 2f.coerceAtMost(maxZoom)
-                    camera?.cameraControl?.setZoomRatio(zoomRatio)
+            // Quick manual readouts
+            Row(
+                Modifier.fillMaxWidth().background(Color.Black).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 2.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                QuickCameraValue("WB", listOf("AUTO", "DAY", "CLOUD", "TUNG")[listOf(0, 1, 2, 3].indexOf(whiteBalance).let { if (it < 0) 0 else it }]) { showPro = true }
+                QuickCameraValue("F", if (afLocked) "LOCK" else "AUTO") { showPro = true }
+                QuickCameraValue("S", shutterLabel(shutterIndex.toInt()).removeSuffix(" s")) { showPro = true }
+                QuickCameraValue("ISO", if (iso == 200f) "AUTO" else iso.toInt().toString(), true) { showPro = true }
+                QuickCameraValue("EV", String.format(Locale.US, "%.0f", exposureCompensation)) { showPro = true }
+            }
+
+            // Yellow exposure / zoom-style control scale
+            Row(
+                Modifier.fillMaxWidth().background(Color.Black).padding(horizontal = 28.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Box(Modifier.size(34.dp).clip(CircleShape).background(Color(0xFFFFD21F))
+                    .clickable { showPro = !showPro }, contentAlignment = Alignment.Center) {
+                    Text("A", color = Color.Black, fontWeight = FontWeight.Black, fontSize = 17.sp)
                 }
-                Spacer(Modifier.size(8.dp))
-                CameraPill(if (showPro) "PRO ON" else "PRO", showPro) { showPro = !showPro }
+                Column(Modifier.weight(1f)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        repeat(19) {
+                            Box(Modifier.width(2.dp).height(if (it % 3 == 0) 19.dp else 12.dp)
+                                .background(Color(0xFF777777)))
+                        }
+                    }
+                    Slider(
+                        value = exposureCompensation.coerceIn(-2f, 2f),
+                        onValueChange = { exposureCompensation = it },
+                        valueRange = -2f..2f,
+                        modifier = Modifier.height(28.dp)
+                    )
+                }
             }
 
             if (showPro) {
                 Column(
-                    Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())
-                        .clip(RoundedCornerShape(18.dp)).background(Color(0xFF171B22)).padding(horizontal = 12.dp, vertical = 8.dp),
+                    Modifier.fillMaxWidth().heightIn(max = 250.dp).verticalScroll(rememberScrollState())
+                        .background(Color(0xFF101010)).padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("MANUAL CONTROLS", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text("PRO CONTROLS", color = Color(0xFFFFD21F), fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         CameraPill("APPLY", true, ::applyManualSettings)
                     }
                     ProSlider("ISO", iso.toInt().toString(), iso, 100f..3200f) { iso = it }
                     ProSlider("SHUTTER", shutterLabel(shutterIndex.toInt()), shutterIndex, 0f..5f) { shutterIndex = it }
                     ProSlider("FOCUS", String.format(Locale.US, "%.1f D", focusDistance), focusDistance, 0f..10f) { focusDistance = it }
-                    Text("WHITE BALANCE", color = Color(0xFFB7C0CC), fontSize = 10.sp)
+                    Text("WHITE BALANCE", color = Color.LightGray, fontSize = 10.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                         CameraPill("AUTO", whiteBalance == CaptureRequest.CONTROL_AWB_MODE_AUTO) { whiteBalance = CaptureRequest.CONTROL_AWB_MODE_AUTO }
                         CameraPill("DAY", whiteBalance == CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT) { whiteBalance = CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT }
                         CameraPill("CLOUD", whiteBalance == CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT) { whiteBalance = CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT }
                         CameraPill("TUNG", whiteBalance == CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT) { whiteBalance = CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT }
                     }
-                    Text("EXPOSURE COMPENSATION", color = Color(0xFFB7C0CC), fontSize = 10.sp)
-                    ProSlider("EV", String.format(Locale.US, "%.1f", exposureCompensation), exposureCompensation, -2f..2f) { exposureCompensation = it }
-                    CameraPill("APPLY EV (AUTO)", onClick = {
-                        camera?.let { active ->
-                            try {
-                                Camera2CameraControl.from(active.cameraControl).clearCaptureRequestOptions()
-                                val state = active.cameraInfo.exposureState
-                                val step = state.exposureCompensationStep.toFloat().coerceAtLeast(0.01f)
-                                val index = (exposureCompensation / step).toInt().coerceIn(state.exposureCompensationRange.lower, state.exposureCompensationRange.upper)
-                                active.cameraControl.setExposureCompensationIndex(index)
-                                proStatus = "Exposure compensation applied in AUTO mode"
-                            } catch (error: Exception) {
-                                proStatus = "EV unavailable: ${error.localizedMessage ?: "unsupported"}"
-                            }
-                        }
-                    })
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        CameraPill(if (aeLocked) "AE LOCK ON" else "AE LOCK", aeLocked) { aeLocked = !aeLocked }
-                        CameraPill(if (afLocked) "AF LOCK ON" else "AF LOCK", afLocked) {
-                            val active = camera
-                            if (active != null) {
-                                if (afLocked) {
-                                    active.cameraControl.cancelFocusAndMetering()
-                                    afLocked = false
-                                } else {
-                                    val point = previewView.meteringPointFactory.createPoint(previewView.width / 2f, previewView.height / 2f)
-                                    active.cameraControl.startFocusAndMetering(FocusMeteringAction.Builder(point).disableAutoCancel().build())
-                                    afLocked = true
-                                }
-                            }
-                        }
-                        CameraPill("AUTO RESET") {
-                            camera?.let { active -> Camera2CameraControl.from(active.cameraControl).clearCaptureRequestOptions() }
-                            camera?.cameraControl?.setExposureCompensationIndex(0)
-                            aeLocked = false
-                            afLocked = false
-                            whiteBalance = CaptureRequest.CONTROL_AWB_MODE_AUTO
-                            exposureCompensation = 0f
-                            proStatus = "AUTO controls restored"
-                        }
-                    }
-                    Text(proStatus, color = Color(0xFFB7C0CC), fontSize = 10.sp)
+                    CameraPill(if (aeLocked) "AE LOCK ON" else "AE LOCK", aeLocked) { aeLocked = !aeLocked }
+                    Text(proStatus, color = Color.LightGray, fontSize = 10.sp)
                     CameraPill(if (rawSupported) "CAPTURE RAW DNG" else "RAW NOT SUPPORTED", rawSupported, onClick = {
                         if (!rawSupported || cameraProvider == null) {
                             rawMessage = "RAW capture is unavailable for this camera"
                         } else {
                             rawMessage = "Capturing RAW…"
                             cameraProvider?.unbindAll()
-                            RawDngCapture.capture(
-                                context = context,
-                                lensFacing = lensFacing,
-                                onSuccess = { fileName ->
-                                    rawMessage = "Saved $fileName"
-                                    rawRebindKey += 1
-                                },
-                                onError = { message ->
-                                    rawMessage = message
-                                    rawRebindKey += 1
-                                }
-                            )
+                            RawDngCapture.capture(context, lensFacing,
+                                onSuccess = { fileName -> rawMessage = "Saved $fileName"; rawRebindKey += 1 },
+                                onError = { message -> rawMessage = message; rawRebindKey += 1 })
                         }
                     })
-                    Text(rawMessage, color = if (rawSupported) Color(0xFFB7C0CC) else Color(0xFFFFC46B), fontSize = 10.sp)
+                    Text(rawMessage, color = Color.LightGray, fontSize = 10.sp)
                 }
             }
 
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+            // Capture controls
+            Row(
+                Modifier.fillMaxWidth().background(Color.Black).height(112.dp).padding(horizontal = 38.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(54.dp).clip(CircleShape).background(Color(0xFF242424))
+                    .clickable { Toast.makeText(context, "Recent photo preview", Toast.LENGTH_SHORT).show() },
+                    contentAlignment = Alignment.Center) { Text("▧", color = Color.White, fontSize = 25.sp) }
+
                 Box(
-                    Modifier.size(72.dp).clip(CircleShape).background(Color.White).padding(6.dp).clip(CircleShape)
-                        .background(Color(0xFF101318)).clickable {
+                    Modifier.size(82.dp).clip(CircleShape).background(Color(0xFF292929)).padding(7.dp)
+                        .clip(CircleShape).background(Color.White).clickable {
                             if (!hasCameraPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
                             else {
                                 val name = "CAM_MAX_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".jpg"
@@ -320,21 +316,25 @@ private fun CamMaxCamera() {
                                     put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
                                     put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Cam Max")
                                 }
-                                val output = ImageCapture.OutputFileOptions.Builder(context.contentResolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values).build()
-                                imageCapture.takePicture(output, ContextCompat.getMainExecutor(context), object : ImageCapture.OnImageSavedCallback {
-                                    override fun onImageSaved(results: ImageCapture.OutputFileResults) {
-                                        Toast.makeText(context, "Photo saved", Toast.LENGTH_SHORT).show()
-                                    }
-                                    override fun onError(exception: ImageCaptureException) {
-                                        Toast.makeText(context, "Capture failed: ${exception.message}", Toast.LENGTH_LONG).show()
-                                    }
-                                })
+                                val output = ImageCapture.OutputFileOptions.Builder(context.contentResolver,
+                                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values).build()
+                                imageCapture.takePicture(output, ContextCompat.getMainExecutor(context),
+                                    object : ImageCapture.OnImageSavedCallback {
+                                        override fun onImageSaved(results: ImageCapture.OutputFileResults) {
+                                            Toast.makeText(context, "Photo saved", Toast.LENGTH_SHORT).show()
+                                        }
+                                        override fun onError(exception: ImageCaptureException) {
+                                            Toast.makeText(context, "Capture failed: ${exception.message}", Toast.LENGTH_LONG).show()
+                                        }
+                                    })
                             }
-                        },
-                    contentAlignment = Alignment.Center
-                ) { Box(Modifier.size(56.dp).clip(CircleShape).background(Color.White)) }
+                        }
+                )
+
+                Box(Modifier.size(54.dp).clip(CircleShape).background(Color(0xFF242424))
+                    .clickable { Toast.makeText(context, "Video mode is planned for the video milestone", Toast.LENGTH_SHORT).show() },
+                    contentAlignment = Alignment.Center) { Text("▣", color = Color.White, fontSize = 24.sp) }
             }
-            Text("Photos saved to Pictures/Cam Max", color = Color(0xFF8F9AA8), fontSize = 10.sp, modifier = Modifier.align(Alignment.CenterHorizontally))
         }
     }
 }
