@@ -224,7 +224,12 @@ private fun CamMaxCamera() {
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                QuickCameraValue("WB", listOf("AUTO", "DAY", "CLOUD", "TUNG")[listOf(0, 1, 2, 3].indexOf(whiteBalance).let { if (it < 0) 0 else it }]) { showPro = true }
+                QuickCameraValue("WB", when (whiteBalance) {
+                    CaptureRequest.CONTROL_AWB_MODE_DAYLIGHT -> "DAY"
+                    CaptureRequest.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT -> "CLOUD"
+                    CaptureRequest.CONTROL_AWB_MODE_INCANDESCENT -> "TUNG"
+                    else -> "AUTO"
+                }) { showPro = true }
                 QuickCameraValue("F", if (afLocked) "LOCK" else "AUTO") { showPro = true }
                 QuickCameraValue("S", shutterLabel(shutterIndex.toInt()).removeSuffix(" s")) { showPro = true }
                 QuickCameraValue("ISO", if (iso == 200f) "AUTO" else iso.toInt().toString(), true) { showPro = true }
