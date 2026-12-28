@@ -69,6 +69,7 @@ object RawDngCapture {
         var result: TotalCaptureResult? = null
         var image: Image? = null
         var completed = false
+        var pendingMediaUri: android.net.Uri? = null
 
         fun cleanup() {
             try { image?.close() } catch (_: Exception) {}
@@ -98,14 +99,20 @@ object RawDngCapture {
                 }
                 val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
                     ?: throw IllegalStateException("Could not create DNG media entry")
+                pendingMediaUri = uri
                 context.contentResolver.openOutputStream(uri)?.use { output ->
                     DngCreator(characteristics, result!!).use { creator ->
                         creator.writeImage(output, image!!)
                     }
                 } ?: throw IllegalStateException("Could not open DNG output stream")
+                pendingMediaUri = null
                 cleanup()
                 onSuccess(fileName)
             } catch (error: Exception) {
+                pendingMediaUri?.let { uri ->
+                    try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
+                }
+                pendingMediaUri = null
                 cleanup()
                 onError(error.localizedMessage ?: "DNG save failed")
             }
