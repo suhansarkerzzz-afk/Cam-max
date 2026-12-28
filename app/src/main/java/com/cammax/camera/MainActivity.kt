@@ -345,13 +345,13 @@ private fun CamMaxCamera() {
 
     Surface(Modifier.fillMaxSize(), color = Color.Black) {
         Column(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
                 .background(Color.Black),
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             // Camera-style top control strip
             Row(
-                Modifier.fillMaxWidth().height(58.dp).padding(horizontal = 18.dp),
+                Modifier.fillMaxWidth().height(64.dp).padding(horizontal = 18.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
