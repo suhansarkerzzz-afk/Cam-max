@@ -237,7 +237,7 @@ private fun CamMaxCamera() {
         onDispose { cameraProvider?.unbindAll() }
     }
 
-    fun savePhoto(onComplete: () -> Unit = {}) {
+    fun savePhoto(onComplete: (Boolean) -> Unit = {}) {
         val name = "CAM_MAX_" + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date()) + ".jpg"
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
@@ -261,12 +261,12 @@ private fun CamMaxCamera() {
                             photoModeStatus = "48MP capture saved; image dimensions could not be read"
                         }
                     }
-                    onComplete()
+                    onComplete(true)
                     Toast.makeText(context, "Photo saved", Toast.LENGTH_SHORT).show()
                 }
                 override fun onError(exception: ImageCaptureException) {
                     captureBusy = false
-                    onComplete()
+                    onComplete(false)
                     Toast.makeText(context, "Capture failed: ${exception.message}", Toast.LENGTH_LONG).show()
                 }
             })
@@ -277,10 +277,16 @@ private fun CamMaxCamera() {
             captureBusy = false
             return
         }
-        savePhoto {
-            if (remaining > 1) Handler(Looper.getMainLooper()).postDelayed(
-                { startBurst(remaining - 1) }, 180L
-            ) else captureBusy = false
+        savePhoto { success ->
+            if (!success) {
+                captureBusy = false
+            } else if (remaining > 1) {
+                Handler(Looper.getMainLooper()).postDelayed(
+                    { startBurst(remaining - 1) }, 180L
+                )
+            } else {
+                captureBusy = false
+            }
         }
     }
 
@@ -295,7 +301,7 @@ private fun CamMaxCamera() {
             captureCountdown = left
             if (left <= 0) {
                 captureCountdown = 0
-                if (burstCount > 1) startBurst(burstCount) else savePhoto { captureBusy = false }
+                if (burstCount > 1) startBurst(burstCount) else savePhoto { _ -> captureBusy = false }
             } else {
                 Handler(Looper.getMainLooper()).postDelayed({ countdownAndCapture(left - 1) }, 1000L)
             }
