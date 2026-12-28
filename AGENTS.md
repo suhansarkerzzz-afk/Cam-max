@@ -28,3 +28,19 @@ Take the first option that fully works:
 - A shortcut with a known limit gets a code comment in this form: `shortcut: <the limit>, <when to upgrade>`.
 
 Never cut: validation at trust boundaries, error handling that prevents data loss, security, accessibility, the calibration real hardware needs, anything the user asked for.
+
+## Installed project skills
+
+Before each relevant change, read the matching skill from `.github/skills/`:
+- `jetpack-compose`: Compose UI implementation and state/layout practices.
+- `compose-accessibility`: TalkBack labels, touch targets, contrast and text scaling.
+- `compose-performance`: Measure and fix Compose jank/recomposition.
+- `kotlin-testing`: Kotlin/Android unit and UI testing.
+- `android-ci`: Android CI quality gates.
+- `android-emulator-testing`: emulator-based checks and ADB workflow.
+- `android-device-testing`: physical-device validation.
+- `android-ui-engineering`: Android UI architecture and implementation.
+- `code-simplification`: behavior-preserving minimal diffs.
+- `ci-cd-and-automation`: CI pipeline quality gates.
+
+Do not apply unrelated recipes blindly. This project is a camera-only app: do not add networking, data-layer, navigation, or unrelated features unless the product requires them. Camera behavior must be capability-gated and hardware limitations reported honestly.
