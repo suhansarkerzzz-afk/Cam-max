@@ -5,6 +5,8 @@ import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.hardware.camera2.CaptureRequest
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -109,6 +111,10 @@ private fun CamMaxCamera() {
     var rawRebindKey by remember { mutableStateOf(0) }
     var rawMessage by remember { mutableStateOf("Checking RAW support…") }
     var rawSupported by remember { mutableStateOf(false) }
+    var timerSeconds by remember { mutableStateOf(0) }
+    var burstCount by remember { mutableStateOf(1) }
+    var captureCountdown by remember { mutableStateOf(0) }
+    var captureBusy by remember { mutableStateOf(false) }
 
     val shutterTimes = listOf(1L to 30L, 1L to 60L, 1L to 125L, 1L to 250L, 1L to 500L, 1L to 1000L)
     val previewView = remember(context) {
@@ -147,6 +153,61 @@ private fun CamMaxCamera() {
 
     DisposableEffect(Unit) {
         onDispose { cameraProvider?.unbindAll() }
+    }
+
+    fun savePhoto(onComplete: () -> Unit = {}) {
+        val name = "CAM_MAX_" + SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date()) + ".jpg"
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, name)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Cam Max")
+        }
+        val output = ImageCapture.OutputFileOptions.Builder(
+            context.contentResolver, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values
+        ).build()
+        imageCapture.takePicture(output, ContextCompat.getMainExecutor(context),
+            object : ImageCapture.OnImageSavedCallback {
+                override fun onImageSaved(results: ImageCapture.OutputFileResults) {
+                    onComplete()
+                    Toast.makeText(context, "Photo saved", Toast.LENGTH_SHORT).show()
+                }
+                override fun onError(exception: ImageCaptureException) {
+                    captureBusy = false
+                    onComplete()
+                    Toast.makeText(context, "Capture failed: ${exception.message}", Toast.LENGTH_LONG).show()
+                }
+            })
+    }
+
+    fun startBurst(remaining: Int) {
+        if (remaining <= 0) {
+            captureBusy = false
+            return
+        }
+        savePhoto {
+            if (remaining > 1) Handler(Looper.getMainLooper()).postDelayed(
+                { startBurst(remaining - 1) }, 180L
+            ) else captureBusy = false
+        }
+    }
+
+    fun startPhotoCapture() {
+        if (!hasCameraPermission) {
+            permissionLauncher.launch(Manifest.permission.CAMERA)
+            return
+        }
+        if (captureBusy) return
+        captureBusy = true
+        fun countdownAndCapture(left: Int) {
+            captureCountdown = left
+            if (left <= 0) {
+                captureCountdown = 0
+                if (burstCount > 1) startBurst(burstCount) else savePhoto { captureBusy = false }
+            } else {
+                Handler(Looper.getMainLooper()).postDelayed({ countdownAndCapture(left - 1) }, 1000L)
+            }
+        }
+        countdownAndCapture(timerSeconds)
     }
 
     fun applyManualSettings() {
@@ -236,6 +297,33 @@ private fun CamMaxCamera() {
                 QuickCameraValue("EV", String.format(Locale.US, "%.0f", exposureCompensation)) { showPro = true }
             }
 
+            // M5: real self-timer and sequential burst capture settings
+            Row(
+                Modifier.fillMaxWidth().background(Color.Black).padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("TIMER", color = Color.LightGray, fontSize = 10.sp)
+                listOf(0, 3, 5, 10).forEach { seconds ->
+                    CameraPill(if (timerSeconds == seconds) if (seconds == 0) "OFF" else "${seconds}s" else if (seconds == 0) "OFF" else "${seconds}s",
+                        timerSeconds == seconds) { timerSeconds = seconds }
+                }
+                Spacer(Modifier.width(4.dp))
+                Text("BURST", color = Color.LightGray, fontSize = 10.sp)
+                listOf(1, 3, 5).forEach { count ->
+                    CameraPill("${count}x", burstCount == count) { burstCount = count }
+                }
+            }
+            if (captureCountdown > 0) {
+                Text(
+                    captureCountdown.toString(),
+                    color = Color(0xFFFFD21F),
+                    fontSize = 44.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.fillMaxWidth().background(Color.Black).padding(8.dp)
+                )
+            }
+
             // Yellow exposure / zoom-style control scale
             Row(
                 Modifier.fillMaxWidth().background(Color.Black).padding(horizontal = 28.dp, vertical = 8.dp),
@@ -313,29 +401,12 @@ private fun CamMaxCamera() {
 
                 Box(
                     Modifier.size(82.dp).clip(CircleShape).background(Color(0xFF292929)).padding(7.dp)
-                        .clip(CircleShape).background(Color.White).clickable {
-                            if (!hasCameraPermission) permissionLauncher.launch(Manifest.permission.CAMERA)
-                            else {
-                                val name = "CAM_MAX_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".jpg"
-                                val values = ContentValues().apply {
-                                    put(MediaStore.Images.Media.DISPLAY_NAME, name)
-                                    put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-                                    put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Cam Max")
-                                }
-                                val output = ImageCapture.OutputFileOptions.Builder(context.contentResolver,
-                                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values).build()
-                                imageCapture.takePicture(output, ContextCompat.getMainExecutor(context),
-                                    object : ImageCapture.OnImageSavedCallback {
-                                        override fun onImageSaved(results: ImageCapture.OutputFileResults) {
-                                            Toast.makeText(context, "Photo saved", Toast.LENGTH_SHORT).show()
-                                        }
-                                        override fun onError(exception: ImageCaptureException) {
-                                            Toast.makeText(context, "Capture failed: ${exception.message}", Toast.LENGTH_LONG).show()
-                                        }
-                                    })
-                            }
-                        }
-                )
+                        .clip(CircleShape).background(if (captureBusy) Color(0xFFFFD21F) else Color.White)
+                        .clickable { startPhotoCapture() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (captureBusy) Text("…", color = Color.Black, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                }
 
                 Box(Modifier.size(54.dp).clip(CircleShape).background(Color(0xFF242424))
                     .clickable { Toast.makeText(context, "Video mode is planned for the video milestone", Toast.LENGTH_SHORT).show() },
