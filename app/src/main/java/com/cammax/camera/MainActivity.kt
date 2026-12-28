@@ -345,7 +345,8 @@ private fun CamMaxCamera() {
 
     Surface(Modifier.fillMaxSize(), color = Color.Black) {
         Column(
-            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+            Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars)
+                .padding(top = 8.dp)
                 .background(Color.Black),
             verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
